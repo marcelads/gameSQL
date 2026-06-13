@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arquivo Morto — investigação por SQL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#080b11; --ink2:#0e131c; --card:#131b27; --card2:#0f1620;
+    --line:#243246; --amber:#e8c87a; --amber-dim:#a9914f;
+    --teal:#39d7c4; --red:#ff5d54; --green:#5fd98a;
+    --txt:#cdd7e4; --mut:#7d8aa0; --mut2:#56627a;
+    --stamp:#ff5d54;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(57,215,196,.06), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(232,200,122,.05), transparent 60%),
+      var(--ink);
+    color:var(--txt);
+    font-family:'Inter',system-ui,sans-serif;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:22px 18px 80px}
+
+  /* header / dossier tab */
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .brand{display:flex;flex-direction:column;gap:2px}
+  .kick{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.32em;color:var(--mut2);text-transform:uppercase}
+  h1{font-family:'Oswald',sans-serif;font-weight:700;letter-spacing:.06em;font-size:34px;margin:0;color:var(--amber);text-transform:uppercase}
+  h1 .b{color:var(--txt)}
+  .progress{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--mut);text-align:right;min-width:160px}
+  .pbar{height:6px;background:#0a0f17;border:1px solid var(--line);border-radius:99px;margin-top:8px;overflow:hidden}
+  .pbar i{display:block;height:100%;background:linear-gradient(90deg,var(--amber-dim),var(--amber));width:0;transition:width .5s ease}
+
+  /* case file */
+  .file{position:relative;background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.8)}
+  .tab{display:flex;align-items:center;gap:10px;padding:12px 18px;background:#0c121b;border-bottom:1px solid var(--line)}
+  .tab .num{font-family:'JetBrains Mono',monospace;color:var(--ink);background:var(--amber);font-weight:700;padding:2px 8px;border-radius:4px;font-size:12px}
+  .tab .cap{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.28em;color:var(--mut);text-transform:uppercase}
+  .tab .skill{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--teal);border:1px solid rgba(57,215,196,.35);padding:2px 8px;border-radius:4px}
+  .body{padding:20px 22px}
+  .title{font-family:'Oswald',sans-serif;font-weight:600;font-size:24px;letter-spacing:.02em;margin:0 0 6px;color:var(--txt)}
+  .story{color:var(--mut);font-size:14.5px;margin:0 0 14px;max-width:70ch}
+  .goal{display:flex;gap:10px;align-items:flex-start;background:rgba(232,200,122,.06);border:1px solid rgba(232,200,122,.25);border-radius:8px;padding:11px 13px;margin:0 0 18px}
+  .goal b{color:var(--amber);font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;padding-top:1px}
+  .goal span{color:var(--txt);font-size:14px}
+
+  /* schema */
+  .schema-wrap{margin-bottom:18px}
+  .lbl{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.2em;color:var(--mut2);text-transform:uppercase;margin:0 0 8px}
+  .schema{display:flex;gap:12px;flex-wrap:wrap}
+  .tbl{background:#0b1119;border:1px solid var(--line);border-radius:8px;min-width:178px;overflow:hidden;flex:0 0 auto}
+  .tbl h4{margin:0;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--amber);background:#0e141d;padding:7px 11px;border-bottom:1px solid var(--line);letter-spacing:.04em}
+  .tbl ul{list-style:none;margin:0;padding:6px 0}
+  .tbl li{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--txt);padding:3px 11px;display:flex;justify-content:space-between;gap:10px}
+  .tbl li .t{color:var(--mut2);font-size:10.5px}
+  .badge{font-size:9px;font-family:'JetBrains Mono',monospace;padding:1px 5px;border-radius:3px;font-weight:700;letter-spacing:.05em}
+  .pk{background:rgba(232,200,122,.18);color:var(--amber)}
+  .fk{background:rgba(57,215,196,.16);color:var(--teal)}
+
+  /* chips */
+  .chips{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 10px}
+  .chip{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--txt);background:#0d1019;border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer;transition:.12s;user-select:none}
+  .chip:hover{border-color:var(--teal);color:var(--teal);transform:translateY(-1px)}
+  .chip:active{transform:translateY(0)}
+
+  /* editor */
+  .editor{position:relative}
+  textarea{width:100%;min-height:128px;background:#070a10;border:1px solid var(--line);border-radius:8px;color:#e7eefb;font-family:'JetBrains Mono',monospace;font-size:14px;line-height:1.6;padding:13px 14px;resize:vertical;outline:none;tab-size:2}
+  textarea:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(57,215,196,.1)}
+
+  .actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center}
+  button{font-family:'Oswald',sans-serif;letter-spacing:.06em;text-transform:uppercase;font-size:13px;font-weight:600;border:none;border-radius:7px;padding:10px 18px;cursor:pointer;transition:.14s}
+  .go{background:var(--amber);color:#10131a}
+  .go:hover{background:#f3d896;box-shadow:0 8px 24px -8px rgba(232,200,122,.5)}
+  .go:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+  .ghost{background:transparent;color:var(--mut);border:1px solid var(--line)}
+  .ghost:hover{color:var(--txt);border-color:var(--mut)}
+  .next{background:var(--teal);color:#06201d}
+  .next:hover{background:#5ee6d5}
+  .hint-link{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--mut2);background:none;border:none;text-transform:none;letter-spacing:0;cursor:pointer;padding:6px}
+  .hint-link:hover{color:var(--amber)}
+
+  /* feedback + result */
+  .fb{margin-top:14px;border-radius:8px;padding:12px 14px;font-size:14px;display:none}
+  .fb.show{display:block}
+  .fb.ok{background:rgba(95,217,138,.08);border:1px solid rgba(95,217,138,.4)}
+  .fb.bad{background:rgba(255,93,84,.07);border:1px solid rgba(255,93,84,.4)}
+  .fb .ttl{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;margin-bottom:5px}
+  .fb.ok .ttl{color:var(--green)} .fb.bad .ttl{color:var(--red)}
+  .fb code{background:#0a0f17;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--amber)}
+
+  .concept{margin-top:12px;background:rgba(57,215,196,.06);border-left:3px solid var(--teal);border-radius:0 8px 8px 0;padding:12px 14px;display:none}
+  .concept.show{display:block}
+  .concept .h{font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--teal);margin-bottom:6px}
+  .concept p{margin:0;font-size:14px;color:var(--txt)}
+
+  .res{margin-top:14px;overflow:auto;border:1px solid var(--line);border-radius:8px;display:none}
+  .res.show{display:block}
+  table{border-collapse:collapse;width:100%;font-family:'JetBrains Mono',monospace;font-size:12.5px}
+  th{background:#0c121b;color:var(--amber);text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:500;letter-spacing:.03em}
+  td{padding:7px 12px;border-bottom:1px solid #1a2433;color:var(--txt);white-space:nowrap}
+  tr:last-child td{border-bottom:none}
+  .res .empty{padding:14px;color:var(--mut);font-family:'JetBrains Mono',monospace;font-size:12.5px}
+
+  /* stamp */
+  .stamp{position:absolute;top:46px;right:30px;font-family:'Oswald',sans-serif;font-weight:700;font-size:42px;letter-spacing:.08em;color:var(--stamp);border:5px solid var(--stamp);padding:4px 16px;border-radius:8px;transform:rotate(-14deg) scale(2.4);opacity:0;pointer-events:none;text-transform:uppercase;box-shadow:0 0 0 3px rgba(255,93,84,.15) inset}
+  .stamp.hit{animation:stamp .5s cubic-bezier(.2,1.4,.4,1) forwards}
+  @keyframes stamp{0%{opacity:0;transform:rotate(-14deg) scale(2.4)}60%{opacity:.95}100%{opacity:.9;transform:rotate(-14deg) scale(1)}}
+
+  /* boot / victory */
+  #boot{padding:40px;text-align:center;color:var(--mut);font-family:'JetBrains Mono',monospace;font-size:13px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--amber);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .win{text-align:center;padding:18px 8px}
+  .win h2{font-family:'Oswald',sans-serif;font-size:30px;color:var(--amber);letter-spacing:.06em;text-transform:uppercase;margin:6px 0 4px}
+  .win p{color:var(--mut);margin:0 auto 20px;max-width:54ch}
+  .mnem{display:inline-block;text-align:left;background:#0a0f17;border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin-bottom:18px}
+  .mnem .step{font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--txt);padding:3px 0;display:flex;gap:12px;align-items:baseline}
+  .mnem .step b{color:var(--amber);width:92px;display:inline-block}
+  .mnem .step .why{color:var(--mut);font-size:12px}
+  footer{margin-top:24px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--mut2);letter-spacing:.1em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <span class="kick">Agência de investigação · setor de dados</span>
+      <h1>Arquivo <span class="b">Morto</span></h1>
+    </div>
+    <div class="progress">
+      <span id="ptext">Caso 0 / 8</span>
+      <div class="pbar"><i id="pfill"></i></div>
+    </div>
+  </header>
+
+  <div class="file" id="file">
+    <div id="boot"><span class="spin"></span>Carregando o banco de evidências…</div>
+  </div>
+
+  <footer>Toda query roda num SQLite real no seu navegador. Erro de sintaxe aqui é pista, não derrota.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script>
+const VERSIONS = ["1.10.3","1.12.0","1.8.0"];
+let db = null;
+
+const SEED = `
+CREATE TABLE detetives (id INTEGER PRIMARY KEY, nome TEXT, especialidade TEXT, data_admissao TEXT, salario INTEGER);
+INSERT INTO detetives VALUES
+ (1,'Vera Lima','Fraude','2019-03-12',8500),
+ (2,'Caio Rocha','Homicidio','2021-07-01',7200),
+ (3,'Bia Nunes','Cibercrime','2018-11-23',9100),
+ (4,'Tom Reis','Fraude','2022-02-15',6400),
+ (5,'Lia Castro','Desaparecimento','2020-05-30',7800);
+
+CREATE TABLE clientes (id INTEGER PRIMARY KEY, nome TEXT, cidade TEXT);
+INSERT INTO clientes VALUES
+ (1,'Banco Aurora','Recife'),
+ (2,'Construtora Pilar','Caruaru'),
+ (3,'Tech Vortex','Recife'),
+ (4,'Familia Andrade','Gravata'),
+ (5,'Seguros Atlas','Caruaru');
+
+CREATE TABLE casos (id INTEGER PRIMARY KEY, titulo TEXT, detetive_id INTEGER, cliente_id INTEGER, status TEXT, data_abertura TEXT, valor INTEGER);
+INSERT INTO casos VALUES
+ (1,'O Boleto Fantasma',1,1,'fechado','2023-01-10',12000),
+ (2,'Servidor Sangrento',3,3,'fechado','2023-02-05',18000),
+ (3,'A Heranca Sumida',5,4,'aberto','2023-03-20',9000),
+ (4,'Concreto Podre',4,2,'fechado','2023-04-15',15000),
+ (5,'Phishing do Porto',3,1,'aberto','2023-05-02',21000),
+ (6,'O Socio Fantasma',1,5,'fechado','2023-06-11',13500),
+ (7,'Rastro Digital',3,3,'fechado','2024-01-08',16000),
+ (8,'Vazamento Atlas',2,5,'aberto','2024-02-19',11000),
+ (9,'Conta Laranja',4,1,'fechado','2024-03-25',14500),
+ (10,'O Ultimo Backup',3,3,'fechado','2024-05-30',19500);
+`;
+
+const RH = `
+CREATE TABLE rh.avaliacoes (id INTEGER PRIMARY KEY, detetive_id INTEGER, nota INTEGER);
+INSERT INTO rh.avaliacoes VALUES (1,1,9),(2,2,7),(3,3,10),(4,4,6),(5,5,8);
+`;
+
+// table metadata for the visual schema panel
+const META = {
+  detetives:{cols:[["id","int","pk"],["nome","text"],["especialidade","text"],["data_admissao","text"],["salario","int"]]},
+  clientes:{cols:[["id","int","pk"],["nome","text"],["cidade","text"]]},
+  casos:{cols:[["id","int","pk"],["titulo","text"],["detetive_id","int","fk"],["cliente_id","int","fk"],["status","text"],["data_abertura","text"],["valor","int"]]},
+  "rh.avaliacoes":{cols:[["id","int","pk"],["detetive_id","int","fk"],["nota","int"]]}
+};
+
+const CASES = [
+  {
+    cap:"Primeiro contato", skill:"SELECT · FROM",
+    title:"Quem são os agentes?",
+    story:"Você acabou de entrar na agência. Antes de tocar em qualquer caso, precisa saber quem trabalha aqui. O dossiê de pessoal está na tabela detetives.",
+    goal:"Liste o nome e a especialidade de todos os detetives.",
+    tables:["detetives"],
+    chips:["SELECT","nome","especialidade","FROM","detetives",";"],
+    sol:"SELECT nome, especialidade FROM detetives;",
+    ordered:false,
+    hint:"SELECT escolhe as colunas, FROM diz de qual tabela. Duas colunas separadas por vírgula.",
+    concept:"A espinha dorsal: SELECT <colunas> FROM <tabela>. SELECT vem primeiro na escrita, mas o banco lê o FROM antes — ele precisa saber de onde tirar os dados antes de decidir o que mostrar."
+  },
+  {
+    cap:"Filtragem", skill:"WHERE",
+    title:"Especialistas em fraude",
+    story:"Um cliente chegou gritando 'boleto falso'. Você só quer falar com quem manja de fraude — ninguém mais.",
+    goal:"Liste o nome dos detetives cuja especialidade é Fraude.",
+    tables:["detetives"],
+    chips:["SELECT","nome","FROM","detetives","WHERE","especialidade","=","'Fraude'",";"],
+    sol:"SELECT nome FROM detetives WHERE especialidade = 'Fraude';",
+    ordered:false,
+    hint:"WHERE filtra linhas. Texto vai entre aspas simples: 'Fraude'. Cuidado: é = e não ==.",
+    concept:"WHERE corta as linhas antes de qualquer agrupamento ou ordenação. Cada condição é testada linha a linha; só passa quem dá verdadeiro."
+  },
+  {
+    cap:"Contagem", skill:"GROUP BY · COUNT · ORDER BY",
+    title:"Carga de trabalho",
+    story:"O chefe quer saber quem está afogado em casos. Conte os casos por detetive e mostre do mais ocupado pro menos.",
+    goal:"Mostre detetive_id e o total de casos de cada um, ordenado do maior total para o menor.",
+    tables:["casos"],
+    chips:["SELECT","detetive_id","COUNT(*)","AS","total","FROM","casos","GROUP BY","ORDER BY","DESC",";"],
+    sol:"SELECT detetive_id, COUNT(*) AS total FROM casos GROUP BY detetive_id ORDER BY total DESC;",
+    ordered:true,
+    hint:"GROUP BY junta as linhas por detetive_id. COUNT(*) conta cada grupo. ORDER BY ... DESC ordena do maior pro menor.",
+    concept:"GROUP BY colapsa várias linhas em uma por grupo. Funções como COUNT, SUM e AVG só fazem sentido depois desse colapso. ORDER BY é a última etapa: ordena o que já foi calculado."
+  },
+  {
+    cap:"Cruzamento", skill:"JOIN",
+    title:"De quem é cada caso?",
+    story:"A tabela casos só guarda o detetive_id — um número. Sozinho ele não diz nada. Você precisa amarrar esse número ao nome de verdade.",
+    goal:"Mostre o título de cada caso ao lado do nome do detetive responsável.",
+    tables:["casos","detetives"],
+    chips:["SELECT","casos.titulo","detetives.nome","FROM","casos","JOIN","detetives","ON","casos.detetive_id","=","detetives.id",";"],
+    sol:"SELECT casos.titulo, detetives.nome FROM casos JOIN detetives ON casos.detetive_id = detetives.id;",
+    ordered:false,
+    hint:"JOIN cola duas tabelas. O ON diz a regra da cola: a chave estrangeira (casos.detetive_id) bate com a chave primária (detetives.id).",
+    concept:"O FK (detetive_id) aponta pro PK (id) da outra tabela. O JOIN ... ON segue essa seta e funde as linhas. Sem o ON certo, você gera um produto cartesiano — cada caso colado em cada detetive."
+  },
+  {
+    cap:"Filtro de grupo", skill:"HAVING vs WHERE",
+    title:"Os veteranos de guerra",
+    story:"Você quer detetives experientes: mais de dois casos fechados. O detalhe — você precisa filtrar os casos (só fechados) e depois filtrar os grupos (mais de dois). São dois filtros em momentos diferentes.",
+    goal:"Mostre detetive_id e o total de casos fechados, apenas de quem tem mais de 2 casos fechados.",
+    tables:["casos"],
+    chips:["SELECT","detetive_id","COUNT(*)","AS","total","FROM","casos","WHERE","status","=","'fechado'","GROUP BY","HAVING",">","2",";"],
+    sol:"SELECT detetive_id, COUNT(*) AS total FROM casos WHERE status = 'fechado' GROUP BY detetive_id HAVING COUNT(*) > 2;",
+    ordered:false,
+    hint:"WHERE filtra linhas ANTES de agrupar (status = 'fechado'). HAVING filtra grupos DEPOIS de contar (COUNT(*) > 2).",
+    concept:"A regra de ouro: WHERE não enxerga COUNT/SUM — ele roda antes do agrupamento. Quando o filtro depende de uma agregação, o lugar dele é o HAVING, que roda depois."
+  },
+  {
+    cap:"Dois cofres", skill:"Schemas diferentes",
+    title:"O dado mora noutro prédio",
+    story:"As avaliações de desempenho não ficam no banco da operação — ficam no schema rh, separado por segurança. Você precisa cruzar mundos: detetives (operação) com rh.avaliacoes (recursos humanos).",
+    goal:"Mostre o nome de cada detetive e a nota da avaliação dele.",
+    tables:["detetives","rh.avaliacoes"],
+    chips:["SELECT","detetives.nome","rh.avaliacoes.nota","FROM","detetives","JOIN","rh.avaliacoes","ON","detetives.id","=","rh.avaliacoes.detetive_id",";"],
+    sol:"SELECT detetives.nome, rh.avaliacoes.nota FROM detetives JOIN rh.avaliacoes ON detetives.id = rh.avaliacoes.detetive_id;",
+    ordered:false,
+    hint:"Schema é uma 'pasta' de tabelas. Pra apontar pra tabela de outro schema, use o nome qualificado: rh.avaliacoes. O JOIN funciona igual.",
+    concept:"Schemas separam tabelas por domínio (rh, financeiro, operação) — por organização e por permissão. Você cria schemas diferentes quando os dados têm donos ou regras de acesso distintos; e os cruza por nome qualificado (schema.tabela) quando uma pergunta exige os dois mundos."
+  },
+  {
+    cap:"Atalho salvo", skill:"CREATE VIEW",
+    title:"A pasta dos casos em aberto",
+    story:"Toda manhã você reescreve a mesma consulta dos casos abertos. Pare de repetir: salve a consulta como uma view e chame ela pelo nome depois.",
+    goal:"Crie uma view chamada casos_abertos contendo o título e o valor de todos os casos com status 'aberto'.",
+    tables:["casos"],
+    chips:["CREATE VIEW","casos_abertos","AS","SELECT","titulo","valor","FROM","casos","WHERE","status","=","'aberto'",";"],
+    sol:"CREATE VIEW casos_abertos AS SELECT titulo, valor FROM casos WHERE status = 'aberto';",
+    ordered:false, type:"view", viewName:"casos_abertos",
+    expectedSel:"SELECT titulo, valor FROM casos WHERE status = 'aberto'",
+    hint:"CREATE VIEW <nome> AS <sua consulta>. A view é uma consulta salva: não guarda dados, guarda a pergunta. Toda vez que você lê a view, ela roda o SELECT de novo.",
+    concept:"View é uma consulta com nome. Não duplica dados — vira um 'atalho' que sempre reflete a tabela original atualizada. Ótima para padronizar regras (ex.: 'caso aberto') e esconder a complexidade de quem só quer o resultado."
+  },
+  {
+    cap:"Relatório final", skill:"Análise completa",
+    title:"O ranking do dinheiro",
+    story:"A diretoria quer um número só: quem mais faturou com casos fechados em 2023. Não basta buscar dado — você precisa somar, tirar média, juntar tabelas, filtrar por data e cortar no top 3. Esse é o tipo de query que aparece em vaga de analista.",
+    goal:"Top 3 detetives por faturamento em casos fechados de 2023. Mostre, nesta ordem: nome do detetive, soma do valor (como total) e a média do valor (como ticket_medio). Ordene do maior total pro menor, limite a 3.",
+    tables:["casos","detetives"],
+    chips:["SELECT","detetives.nome","SUM(casos.valor)","AVG(casos.valor)","AS","total","ticket_medio","FROM","casos","JOIN","detetives","ON","WHERE","status","=","'fechado'","data_abertura",">=","'2023-01-01'","AND","<","'2024-01-01'","GROUP BY","ORDER BY","DESC","LIMIT","3",";"],
+    sol:"SELECT detetives.nome, SUM(casos.valor) AS total, AVG(casos.valor) AS ticket_medio FROM casos JOIN detetives ON casos.detetive_id = detetives.id WHERE casos.status = 'fechado' AND casos.data_abertura >= '2023-01-01' AND casos.data_abertura < '2024-01-01' GROUP BY detetives.nome ORDER BY total DESC LIMIT 3;",
+    ordered:true,
+    hint:"Junte casos+detetives, filtre status fechado E data entre 2023-01-01 e 2024-01-01, agrupe por nome, use SUM e AVG, ordene por total DESC e feche com LIMIT 3.",
+    concept:"Essa é a forma de uma pergunta de negócio virar SQL: JOIN para ter nomes, WHERE para recortar o universo (status + intervalo de datas), GROUP BY para a granularidade da resposta (por detetive), SUM/AVG para os números, ORDER BY + LIMIT para o ranking. Domine esse esqueleto e 80% das 'análises via SQL' das vagas estão resolvidas."
+  }
+];
+
+// ---------- helpers ----------
+function exec(sql){ const r = db.exec(sql); return r.length ? r[r.length-1] : {columns:[],values:[]}; }
+
+function normRows(res, ordered){
+  const rows = res.values.map(r => r.map(c => c===null?"∅":String(c)));
+  if(ordered) return rows.map(r=>r.join("\u0001"));
+  return rows.map(r=>r.join("\u0001")).sort();
+}
+function sameResult(a,b,ordered){
+  if(a.columns.length!==b.columns.length) return false;
+  const A=normRows(a,ordered), B=normRows(b,ordered);
+  if(A.length!==B.length) return false;
+  return A.every((v,i)=>v===B[i]);
+}
+
+function el(html){ const t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstChild; }
+function esc(s){ return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+// ---------- render ----------
+let idx = 0;
+
+function renderProgress(){
+  document.getElementById('ptext').textContent = `Caso ${Math.min(idx+1,8)} / 8`;
+  document.getElementById('pfill').style.width = (idx/8*100)+"%";
+}
+
+function schemaHTML(tables){
+  const cards = tables.map(t=>{
+    const m=META[t]; if(!m) return '';
+    const lis = m.cols.map(([n,ty,k])=>{
+      const badge = k==='pk'?'<span class="badge pk">PK</span>': k==='fk'?'<span class="badge fk">FK</span>':'';
+      return `<li><span>${n} ${badge}</span><span class="t">${ty}</span></li>`;
+    }).join('');
+    return `<div class="tbl"><h4>${t}</h4><ul>${lis}</ul></div>`;
+  }).join('');
+  return `<div class="schema-wrap"><p class="lbl">Tabelas em jogo</p><div class="schema">${cards}</div></div>`;
+}
+
+function renderCase(){
+  renderProgress();
+  if(idx>=CASES.length){ return renderWin(); }
+  const c = CASES[idx];
+  const file = document.getElementById('file');
+  file.innerHTML='';
+  file.appendChild(el(`
+    <div>
+      <div class="tab">
+        <span class="num">${String(idx+1).padStart(2,'0')}</span>
+        <span class="cap">${c.cap}</span>
+        <span class="skill">${c.skill}</span>
+      </div>
+      <div class="body">
+        <h2 class="title">${c.title}</h2>
+        <p class="story">${c.story}</p>
+        <div class="goal"><b>Objetivo</b><span>${c.goal}</span></div>
+        ${schemaHTML(c.tables)}
+        <p class="lbl">Peças (clique pra inserir)</p>
+        <div class="chips" id="chips"></div>
+        <div class="editor"><textarea id="sql" spellcheck="false" placeholder="-- escreva sua query aqui"></textarea></div>
+        <div class="actions">
+          <button class="go" id="run">Investigar</button>
+          <button class="ghost" id="clear">Limpar</button>
+          <button class="hint-link" id="hint">preciso de uma pista</button>
+        </div>
+        <div class="fb" id="fb"></div>
+        <div class="res" id="res"></div>
+        <div class="concept" id="concept"><div class="h">Conceito desbloqueado · ${c.skill}</div><p>${c.concept}</p></div>
+        <div class="actions" id="nextwrap" style="display:none"><button class="next" id="next">Próximo caso →</button></div>
+      </div>
+      <div class="stamp" id="stamp">Resolvido</div>
+    </div>
+  `));
+
+  const ta = document.getElementById('sql');
+  const chips = document.getElementById('chips');
+  c.chips.forEach(k=>{
+    const b = el(`<span class="chip">${esc(k)}</span>`);
+    b.onclick=()=>insertAtCursor(ta,k);
+    chips.appendChild(b);
+  });
+
+  document.getElementById('run').onclick=()=>run(c);
+  document.getElementById('clear').onclick=()=>{ta.value='';ta.focus();};
+  document.getElementById('hint').onclick=()=>{
+    const fb=document.getElementById('fb');
+    fb.className='fb bad show';
+    fb.innerHTML=`<div class="ttl">Pista</div>${c.hint}`;
+  };
+  ta.focus();
+}
+
+function insertAtCursor(ta,text){
+  const s=ta.selectionStart, e=ta.selectionEnd, v=ta.value;
+  const before=v.slice(0,s), after=v.slice(e);
+  const pad = (before.length && !/\s$/.test(before)) ? ' ' : '';
+  const ins = pad+text+' ';
+  ta.value = before+ins+after;
+  const pos=s+ins.length; ta.setSelectionRange(pos,pos); ta.focus();
+}
+
+function showResult(res){
+  const box=document.getElementById('res'); box.className='res show';
+  if(!res.columns.length && !res.values.length){ box.innerHTML='<div class="empty">Comando executado. Nenhuma linha retornada.</div>'; return; }
+  const head='<tr>'+res.columns.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>';
+  const rows=res.values.map(r=>'<tr>'+r.map(v=>`<td>${v===null?'<span style="color:#56627a">NULL</span>':esc(String(v))}</td>`).join('')+'</tr>').join('');
+  box.innerHTML=`<table><thead>${head}</thead><tbody>${rows}</tbody></table>`;
+}
+
+function run(c){
+  const ta=document.getElementById('sql');
+  const fb=document.getElementById('fb');
+  const sql=ta.value.trim();
+  if(!sql){ fb.className='fb bad show'; fb.innerHTML='<div class="ttl">Vazio</div>O editor está em branco. Monte a query.'; return; }
+
+  // VIEW case: special handling
+  try{
+    if(c.type==='view'){
+      db.run(`DROP VIEW IF EXISTS ${c.viewName}`);
+      db.run(sql);
+      const actual = exec(`SELECT * FROM ${c.viewName}`);
+      const expected = exec(c.expectedSel);
+      showResult(actual);
+      finish(c, sameResult(actual,expected,c.ordered));
+      return;
+    }
+    const actual = exec(sql);
+    showResult(actual);
+    const expected = exec(c.sol);
+    finish(c, sameResult(actual,expected,c.ordered));
+  }catch(err){
+    fb.className='fb bad show';
+    fb.innerHTML=`<div class="ttl">Erro de execução</div><code>${esc(String(err.message||err))}</code><br><span style="color:var(--mut)">Leia a mensagem: o SQLite costuma apontar o ponto exato do problema.</span>`;
+    document.getElementById('res').className='res';
+  }
+}
+
+function finish(c, ok){
+  const fb=document.getElementById('fb');
+  if(ok){
+    fb.className='fb ok show';
+    fb.innerHTML='<div class="ttl">Caso resolvido</div>O resultado bate com o esperado. Conceito desbloqueado abaixo.';
+    document.getElementById('concept').classList.add('show');
+    document.getElementById('nextwrap').style.display='flex';
+    document.getElementById('next').onclick=()=>{ idx++; renderCase(); window.scrollTo({top:0,behavior:'smooth'}); };
+    const st=document.getElementById('stamp'); st.classList.add('hit');
+    document.getElementById('run').disabled=true;
+  }else{
+    fb.className='fb bad show';
+    fb.innerHTML='<div class="ttl">Ainda não</div>A query rodou, mas o resultado não bate com o pedido. Confira as colunas, o filtro e a ordem. Veja sua tabela acima e compare com o objetivo.';
+  }
+}
+
+// ---------- victory ----------
+function renderWin(){
+  document.getElementById('ptext').textContent='Caso 8 / 8';
+  document.getElementById('pfill').style.width='100%';
+  const file=document.getElementById('file');
+  file.innerHTML='';
+  file.appendChild(el(`
+    <div class="body win">
+      <span class="kick" style="color:var(--teal)">Dossiê encerrado</span>
+      <h2>Você fechou o arquivo morto</h2>
+      <p>Oito casos, do SELECT cru à query analítica de ranking. O que trava a maioria não é a lógica — é a ordem. Grave o esqueleto e você nunca mais chuta:</p>
+      <div class="mnem">
+        <div class="step"><b>SELECT</b> <span class="why">o que mostrar (lido por último pelo banco)</span></div>
+        <div class="step"><b>FROM</b> <span class="why">de onde vêm os dados</span></div>
+        <div class="step"><b>JOIN … ON</b> <span class="why">cola outras tabelas pela chave</span></div>
+        <div class="step"><b>WHERE</b> <span class="why">filtra linhas — antes de agrupar</span></div>
+        <div class="step"><b>GROUP BY</b> <span class="why">colapsa em grupos</span></div>
+        <div class="step"><b>HAVING</b> <span class="why">filtra grupos — depois de agregar</span></div>
+        <div class="step"><b>ORDER BY</b> <span class="why">ordena o resultado</span></div>
+        <div class="step"><b>LIMIT</b> <span class="why">corta o ranking</span></div>
+      </div>
+      <p style="font-size:13px">Ordem de escrita ≠ ordem de execução. O banco roda <b style="color:var(--amber)">FROM → JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT</b>. É por isso que WHERE não enxerga apelido do SELECT nem agregação.</p>
+      <div class="actions" style="justify-content:center">
+        <button class="go" id="again">Reabrir o arquivo (recomeçar)</button>
+      </div>
+    </div>
+  `));
+  document.getElementById('again').onclick=()=>{ idx=0; resetDB(); renderCase(); window.scrollTo({top:0,behavior:'smooth'}); };
+}
+
+// ---------- boot ----------
+function buildDB(SQL){
+  db = new SQL.Database();
+  db.run(SEED);
+  db.run("ATTACH DATABASE ':memory:' AS rh;");
+  db.run(RH);
+}
+function resetDB(){ // rebuild fresh state (clears any views created during play)
+  try{ db.close(); }catch(e){}
+  buildDB(window.__SQL);
+}
+
+async function loadSqlJs(){
+  // sql-wasm.js already loaded via <script>; just locate the wasm
+  for(const v of VERSIONS){
+    try{
+      const SQL = await initSqlJs({ locateFile: f => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/${v}/${f}` });
+      return SQL;
+    }catch(e){ /* try next */ }
+  }
+  throw new Error("não foi possível carregar o sql.js");
+}
+
+(async()=>{
+  try{
+    if(typeof initSqlJs==='undefined'){
+      // primary script tag failed; inject fallback
+      await new Promise((res,rej)=>{
+        const s=document.createElement('script');
+        s.src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.12.0/sql-wasm.js";
+        s.onload=res; s.onerror=()=>rej(new Error("script"));
+        document.head.appendChild(s);
+      });
+    }
+    const SQL = await loadSqlJs();
+    window.__SQL = SQL;
+    buildDB(SQL);
+    renderCase();
+  }catch(err){
+    document.getElementById('file').innerHTML =
+      '<div id="boot" style="color:var(--red)">Falha ao carregar o motor SQL ('+esc(String(err.message||err))+').<br>Sua rede pode estar bloqueando o cdnjs.cloudflare.com — tente recarregar ou liberar o domínio.</div>';
+  }
+})();
+</script>
+</body>
+</html>
